@@ -1,0 +1,63 @@
+@page "/historial"
+@inject BotEngine Engine
+@implements IDisposable
+
+<h1>Historial de operaciones</h1>
+<p class="muted">Esta lista vive en memoria mientras la app está corriendo (se reinicia al reiniciar el servidor).</p>
+
+@{
+    var history = Engine.GetHistory();
+}
+
+@if (history.Count == 0)
+{
+    <p class="muted">Todavía no hay operaciones registradas.</p>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Hora</th>
+                <th>Ruta</th>
+                <th>Inicio USDT</th>
+                <th>Final USDT</th>
+                <th>Profit %</th>
+                <th>Tipo</th>
+                <th>Resultado</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var t in history)
+            {
+                <tr>
+                    <td class="mono muted">@t.TimestampUtc.ToLocalTime().ToString("g")</td>
+                    <td class="mono">@t.Path</td>
+                    <td class="mono">@t.StartAmountUsdt.ToString("F6")</td>
+                    <td class="mono">@t.EndAmountUsdt.ToString("F6")</td>
+                    <td class="mono @(t.ProfitPercent >= 0 ? "profit-positive" : "profit-negative")">@t.ProfitPercent.ToString("F4")%</td>
+                    <td>
+                        <span class="badge @(t.WasSimulated ? "badge-test" : "badge-real")">
+                            @(t.WasSimulated ? "Prueba" : "Real")
+                        </span>
+                    </td>
+                    <td>@(t.Success ? "✅" : "❌")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Engine.OnUpdate += HandleUpdate;
+    }
+
+    private async void HandleUpdate() => await InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Engine.OnUpdate -= HandleUpdate;
+    }
+}

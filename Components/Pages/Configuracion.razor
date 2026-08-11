@@ -1,0 +1,88 @@
+@page "/configuracion"
+@inject BotEngine Engine
+@inject Config AppConfig
+
+<h1>Configuración</h1>
+
+@if (Engine.IsRunning)
+{
+    <div class="alert alert-warning">
+        El motor está corriendo. Detenlo desde el Panel para poder editar y guardar cambios de forma segura.
+    </div>
+}
+
+<div class="panel">
+    <h2>Credenciales</h2>
+    <p class="muted">
+        Por seguridad, las credenciales nunca se guardan en archivos del proyecto. Se leen de variables
+        de entorno al arrancar la aplicación.
+    </p>
+    <ul class="cred-list">
+        <li>
+            <span>BINANCE_API_KEY</span>
+            <span class="badge @(AppConfig.HasBinanceCredentials ? "badge-ok" : "badge-missing")">
+                @(AppConfig.HasBinanceCredentials ? "Configurada" : "Falta")
+            </span>
+        </li>
+        <li>
+            <span>TELEGRAM_BOT_TOKEN</span>
+            <span class="badge @(AppConfig.HasTelegramCredentials ? "badge-ok" : "badge-missing")">
+                @(AppConfig.HasTelegramCredentials ? "Configurada" : "No configurada")
+            </span>
+        </li>
+    </ul>
+</div>
+
+<div class="panel">
+    <h2>Parámetros de trading</h2>
+
+    <EditForm Model="@AppConfig" OnValidSubmit="Save" FormName="config-form">
+        <div class="form-grid">
+            <label>
+                Capital inicial (USDT)
+                <InputNumber @bind-Value="AppConfig.InitialCapital" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Profit mínimo (%)
+                <InputNumber @bind-Value="AppConfig.MinProfitPercent" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Comisión por operación (ej. 0.001 = 0.1%)
+                <InputNumber @bind-Value="AppConfig.CommissionRate" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Uso máximo del balance (0 a 1)
+                <InputNumber @bind-Value="AppConfig.MaxBalanceUsagePercent" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Límite superior de profit por oportunidad (%)
+                <InputNumber @bind-Value="AppConfig.MaxProfitLimitPercent" disabled="@Engine.IsRunning" />
+                <span class="hint">Oportunidades por encima de esto se ignoran (suelen ser errores de datos, no arbitrajes reales).</span>
+            </label>
+            <label class="checkbox-label">
+                <InputCheckbox @bind-Value="AppConfig.EnableNotifications" disabled="@Engine.IsRunning" />
+                Notificaciones por Telegram
+            </label>
+            <label>
+                Telegram Chat ID
+                <InputText @bind-Value="AppConfig.TelegramChatId" disabled="@Engine.IsRunning" />
+            </label>
+        </div>
+
+        <button class="btn btn-primary" type="submit" disabled="@Engine.IsRunning">Guardar cambios</button>
+        @if (_saved)
+        {
+            <span class="saved-msg">Guardado ✓</span>
+        }
+    </EditForm>
+</div>
+
+@code {
+    private bool _saved = false;
+
+    private void Save()
+    {
+        AppConfig.SaveNonSecretSettings();
+        _saved = true;
+    }
+}

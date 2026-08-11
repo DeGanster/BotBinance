@@ -1,0 +1,29 @@
+@inject BotEngine Engine
+
+<nav class="sidenav">
+    <div class="brand">
+        <span class="brand-mark">△▽</span>
+        <div class="brand-text">
+            <span class="brand-title">Arbitrage</span>
+            <span class="brand-sub">Console</span>
+        </div>
+    </div>
+
+    <div class="nav-links">
+        <NavLink href="" Match="NavLinkMatch.All" class="nav-link">
+            <span class="nav-dot"></span> Panel
+        </NavLink>
+        <NavLink href="historial" class="nav-link">
+            <span class="nav-dot"></span> Historial
+        </NavLink>
+        <NavLink href="configuracion" class="nav-link">
+            <span class="nav-dot"></span> Configuración
+        </NavLink>
+    </div>
+
+    <div class="nav-footer">
+        <div class="mode-chip @(Engine.IsRunning ? "chip-live" : "chip-idle")">
+            @(Engine.IsRunning ? "● Motor activo" : "○ Motor detenido")
+        </div>
+    </div>
+</nav>

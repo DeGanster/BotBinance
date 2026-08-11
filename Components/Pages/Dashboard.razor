@@ -1,0 +1,179 @@
+@page "/"
+@inject BotEngine Engine
+@inject Config AppConfig
+@inject LogBuffer Logs
+@implements IDisposable
+
+<h1 class="visually-hidden">Panel</h1>
+
+<div class="mode-banner @(AppConfig.TestMode ? "mode-test" : "mode-real")">
+    <div class="mode-banner-left">
+        <span class="mode-led"></span>
+        <div>
+            <div class="mode-banner-title">@(AppConfig.TestMode ? "MODO PRUEBA" : "MODO REAL — dinero de verdad")</div>
+            <div class="mode-banner-sub">@(AppConfig.TestMode ? "Las operaciones se simulan. No se envían órdenes a Binance." : "Las operaciones se ejecutan de verdad en tu cuenta de Binance.")</div>
+        </div>
+    </div>
+
+    @if (!Engine.IsRunning)
+    {
+        @if (!_confirmingSwitch)
+        {
+            <button class="btn btn-ghost" @onclick="() => _confirmingSwitch = true">
+                Cambiar a @(AppConfig.TestMode ? "REAL" : "PRUEBA")
+            </button>
+        }
+        else
+        {
+            <div class="confirm-box">
+                <span>@(AppConfig.TestMode ? "¿Seguro? Se usará dinero real." : "¿Volver a modo prueba?")</span>
+                <button class="btn btn-danger" @onclick="ConfirmSwitch">Confirmar</button>
+                <button class="btn btn-ghost" @onclick="() => _confirmingSwitch = false">Cancelar</button>
+            </div>
+        }
+    }
+    else
+    {
+        <span class="mode-banner-locked">Detén el motor para cambiar de modo</span>
+    }
+</div>
+
+@if (!AppConfig.HasBinanceCredentials)
+{
+    <div class="alert alert-error">
+        No se encontraron credenciales de Binance. Define las variables de entorno
+        <code>BINANCE_API_KEY</code> y <code>BINANCE_API_SECRET</code> antes de iniciar.
+    </div>
+}
+
+<div class="grid-stats">
+    <div class="stat-card">
+        <div class="stat-label">Balance simulado / actual</div>
+        <div class="stat-value mono">@Engine.CurrentBalanceUsdt.ToString("F6") <span class="stat-unit">USDT</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Estado del motor</div>
+        <div class="stat-value">@StateLabel()</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Triángulos activos</div>
+        <div class="stat-value mono">@Engine.TrianglesCount</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Símbolos en seguimiento</div>
+        <div class="stat-value mono">@Engine.SymbolsCount</div>
+    </div>
+</div>
+
+<div class="controls-row">
+    @if (!Engine.IsRunning)
+    {
+        <button class="btn btn-primary" @onclick="Start" disabled="@(!AppConfig.HasBinanceCredentials)">▶ Iniciar bot</button>
+    }
+    else
+    {
+        <button class="btn btn-danger" @onclick="Stop">■ Detener bot</button>
+    }
+    @if (Engine.LastError is not null)
+    {
+        <span class="error-inline">@Engine.LastError</span>
+    }
+</div>
+
+<div class="panels-row">
+    <section class="panel">
+        <h2>Oportunidades recientes</h2>
+        @{
+            var recent = Engine.GetRecentOpportunities();
+        }
+        @if (recent.Count == 0)
+        {
+            <p class="muted">Todavía no se ha detectado ninguna oportunidad rentable.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Ruta</th>
+                        <th>Profit %</th>
+                        <th>Profit USDT</th>
+                        <th>Hora</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var op in recent.Take(15))
+                    {
+                        <tr>
+                            <td class="mono">@op.Path</td>
+                            <td class="mono profit-positive">+@op.ProfitPercent.ToString("F4")%</td>
+                            <td class="mono">@op.ProfitUsdt.ToString("F6")</td>
+                            <td class="mono muted">@op.DetectedAtUtc.ToLocalTime().ToString("HH:mm:ss")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section class="panel">
+        <h2>Registro de actividad</h2>
+        <div class="log-console">
+            @foreach (var entry in Logs.GetAll().Take(60))
+            {
+                <div class="log-line log-@entry.Level.ToString().ToLower()">
+                    <span class="log-time mono">@entry.TimestampUtc.ToLocalTime().ToString("HH:mm:ss")</span>
+                    <span>@entry.Message</span>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private bool _confirmingSwitch = false;
+
+    protected override void OnInitialized()
+    {
+        Engine.OnUpdate += HandleUpdate;
+        Logs.OnChanged += HandleUpdate;
+    }
+
+    private async void HandleUpdate()
+    {
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Start()
+    {
+        await Engine.StartAsync();
+    }
+
+    private async Task Stop()
+    {
+        await Engine.StopAsync();
+    }
+
+    private void ConfirmSwitch()
+    {
+        AppConfig.TestMode = !AppConfig.TestMode;
+        try { AppConfig.SaveNonSecretSettings(); } catch { /* si falla, el valor en memoria sigue vigente para esta sesión */ }
+        _confirmingSwitch = false;
+    }
+
+    private string StateLabel() => Engine.State switch
+    {
+        EngineState.Detenido => "Detenido",
+        EngineState.Iniciando => "Iniciando…",
+        EngineState.Corriendo => "Corriendo",
+        EngineState.Deteniendo => "Deteniendo…",
+        EngineState.Error => "Error",
+        _ => Engine.State.ToString()
+    };
+
+    public void Dispose()
+    {
+        Engine.OnUpdate -= HandleUpdate;
+        Logs.OnChanged -= HandleUpdate;
+    }
+}
