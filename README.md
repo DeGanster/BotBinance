@@ -82,11 +82,9 @@ abajo.
   a este modo, y solo se puede cambiar con el motor detenido.
 
 **Recomendación:** antes de arriesgar dinero real, considera probar primero contra
-el [Binance Spot Testnet](https://testnet.binance.vision/) generando credenciales
-ahí y apuntando el bot a esas claves — así "modo real" en el código corre contra
-dinero ficticio del testnet mientras terminas de validar la estrategia. El código
-actual apunta al Binance real de producción; si quieres que te deje también un modo
-que apunte al testnet como tercera opción, dímelo y lo agrego.
+el [Binance Spot Testnet](https://testnet.binance.vision/) activando **Usar Binance Spot Testnet**
+en Configuración (con credenciales del testnet en User Secrets / variables de entorno).
+Así "modo real" en el código corre contra dinero ficticio del testnet mientras validas la estrategia.
 
 ## Estructura del proyecto
 
@@ -103,6 +101,7 @@ CryptoArbitrageBotApp/
     TriangleBuilder.cs        Genera triángulos automáticamente desde los símbolos
     TelegramNotifier.cs       Notificaciones por Telegram (ahora sí conectado)
     LogBuffer.cs               Búfer de log en memoria para el panel
+    TradeHistoryStore.cs       Historial de operaciones en SQLite (data/trades.db)
     BotEngine.cs               Orquesta todo el ciclo, controlable desde la UI
   Components/                 Panel web (Blazor)
     Pages/Dashboard.razor      Panel principal
@@ -112,9 +111,6 @@ CryptoArbitrageBotApp/
 
 ## Pendientes / ideas para seguir mejorando
 
-- Persistencia real del historial (hoy vive en memoria; se pierde al reiniciar).
-  Se podría agregar SQLite en un par de horas de trabajo.
 - Autenticación del panel si algún día lo vas a exponer fuera de tu propia máquina
   (hoy asume que solo tú accedes a `localhost`).
-- Modo Binance Testnet como tercera opción junto a Prueba/Real.
 - Gráfico de balance a lo largo del tiempo.

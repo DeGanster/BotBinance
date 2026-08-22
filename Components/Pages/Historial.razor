@@ -3,7 +3,7 @@
 @implements IDisposable
 
 <h1>Historial de operaciones</h1>
-<p class="muted">Esta lista vive en memoria mientras la app está corriendo (se reinicia al reiniciar el servidor).</p>
+<p class="muted">Operaciones guardadas en SQLite (<code>data/trades.db</code>). Persisten entre reinicios del servidor.</p>
 
 @{
     var history = Engine.GetHistory();
@@ -21,10 +21,11 @@ else
                 <th>Hora</th>
                 <th>Ruta</th>
                 <th>Inicio USDT</th>
+                <th>Bruto USDT</th>
+                <th>Costos USDT</th>
+                <th>Neto %</th>
                 <th>Final USDT</th>
-                <th>Profit %</th>
-                <th>Tipo</th>
-                <th>Resultado</th>
+                <th>Estado</th>
             </tr>
         </thead>
         <tbody>
@@ -34,14 +35,20 @@ else
                     <td class="mono muted">@t.TimestampUtc.ToLocalTime().ToString("g")</td>
                     <td class="mono">@t.Path</td>
                     <td class="mono">@t.StartAmountUsdt.ToString("F6")</td>
-                    <td class="mono">@t.EndAmountUsdt.ToString("F6")</td>
+                    <td class="mono muted">@t.GrossProfitUsdt.ToString("F6")</td>
+                    <td class="mono muted">@t.TotalCostUsdt.ToString("F6")</td>
                     <td class="mono @(t.ProfitPercent >= 0 ? "profit-positive" : "profit-negative")">@t.ProfitPercent.ToString("F4")%</td>
+                    <td class="mono">@t.EndAmountUsdt.ToString("F6")</td>
                     <td>
                         <span class="badge @(t.WasSimulated ? "badge-test" : "badge-real")">
                             @(t.WasSimulated ? "Prueba" : "Real")
                         </span>
+                        @(t.Success ? " ✅" : " ❌")
+                        @if (!t.Success && !string.IsNullOrEmpty(t.RejectionReason))
+                        {
+                            <span class="muted"> @t.RejectionReason</span>
+                        }
                     </td>
-                    <td>@(t.Success ? "✅" : "❌")</td>
                 </tr>
             }
         </tbody>

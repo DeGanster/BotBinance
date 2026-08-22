@@ -2,6 +2,8 @@
 @inject BotEngine Engine
 @inject Config AppConfig
 @inject LogBuffer Logs
+@inject SettingsStore Settings
+@inject IJSRuntime JS
 @implements IDisposable
 
 <h1 class="visually-hidden">Panel</h1>
@@ -38,11 +40,18 @@
     }
 </div>
 
-@if (!AppConfig.HasBinanceCredentials)
+@if (!AppConfig.CanStartEngine)
 {
     <div class="alert alert-error">
-        No se encontraron credenciales de Binance. Define las variables de entorno
-        <code>BINANCE_API_KEY</code> y <code>BINANCE_API_SECRET</code> antes de iniciar.
+        Modo REAL activo sin credenciales. Define
+        <code>BINANCE_API_KEY</code> y <code>BINANCE_API_SECRET</code>
+        (User Secrets o variables de entorno) antes de iniciar.
+    </div>
+}
+else if (AppConfig.TestMode && !AppConfig.HasBinanceCredentials)
+{
+    <div class="alert alert-warning">
+        Sin credenciales: el bot usará datos públicos de Binance. Las operaciones se simulan.
     </div>
 }
 
@@ -52,26 +61,45 @@
         <div class="stat-value mono">@Engine.CurrentBalanceUsdt.ToString("F6") <span class="stat-unit">USDT</span></div>
     </div>
     <div class="stat-card">
+        <div class="stat-label">P&amp;L sesión</div>
+        <div class="stat-value mono @(Engine.TotalProfitUsdt >= 0 ? "profit-positive" : "profit-negative")">
+            @(Engine.TotalProfitUsdt >= 0 ? "+" : "")@Engine.TotalProfitUsdt.ToString("F6")
+            <span class="stat-unit">(@Engine.TotalProfitPercent.ToString("F4")%)</span>
+        </div>
+    </div>
+    <div class="stat-card">
         <div class="stat-label">Estado del motor</div>
         <div class="stat-value">@StateLabel()</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Operaciones OK / fallidas</div>
+        <div class="stat-value mono">@Engine.TradesExecuted / @Engine.TradesFailed</div>
     </div>
     <div class="stat-card">
         <div class="stat-label">Triángulos activos</div>
         <div class="stat-value mono">@Engine.TrianglesCount</div>
     </div>
     <div class="stat-card">
-        <div class="stat-label">Símbolos en seguimiento</div>
-        <div class="stat-value mono">@Engine.SymbolsCount</div>
+        <div class="stat-label">Mínimo neto exigido</div>
+        <div class="stat-value mono">@Engine.EffectiveMinProfitPercent.ToString("F4")%</div>
     </div>
 </div>
 
 <div class="controls-row">
     @if (!Engine.IsRunning)
     {
-        <button class="btn btn-primary" @onclick="Start" disabled="@(!AppConfig.HasBinanceCredentials)">▶ Iniciar bot</button>
+        <button class="btn btn-primary" @onclick="Start" disabled="@(!AppConfig.CanStartEngine)">▶ Iniciar bot</button>
     }
     else
     {
+        @if (Engine.IsPaused)
+        {
+            <button class="btn btn-primary" @onclick="Resume">▶ Reanudar</button>
+        }
+        else
+        {
+            <button class="btn btn-ghost" @onclick="Pause">⏸ Pausar</button>
+        }
         <button class="btn btn-danger" @onclick="Stop">■ Detener bot</button>
     }
     @if (Engine.LastError is not null)
@@ -79,6 +107,54 @@
         <span class="error-inline">@Engine.LastError</span>
     }
 </div>
+
+<section class="panel triangle-scanner-panel">
+    <div class="scanner-header">
+        <h2>Oportunidades rentables en vivo</h2>
+        @if (Engine.IsRunning && !Engine.IsPaused)
+        {
+            <span class="scanner-pulse mono">
+                ● Escaneando @Engine.TrianglesCount triángulos · mín. neto @Engine.EffectiveMinProfitPercent.ToString("F4")%
+            </span>
+        }
+        else if (Engine.IsPaused)
+        {
+            <span class="muted mono">En pausa</span>
+        }
+    </div>
+
+    <div class="triangle-scanner" id="triangle-scanner">
+        @if (!Engine.IsRunning)
+        {
+            <p class="muted scanner-empty">Inicia el bot para buscar oportunidades con profit neto positivo.</p>
+        }
+        else if (Engine.GetTriangleScanFeed().Count == 0)
+        {
+            <p class="muted scanner-empty">
+                Sin oportunidades rentables ahora mismo. El bot sigue escaneando —
+                solo mostrará rutas con <strong>profit neto positivo</strong> (después de comisiones, spread y slippage).
+                Nunca ejecutará operaciones negativas.
+            </p>
+        }
+        else
+        {
+            @foreach (var tri in Engine.GetTriangleScanFeed())
+            {
+                <div class="scan-line scan-@ScanClass(tri) @(tri.IsGreen ? "scan-hit" : "")">
+                    <span class="scan-path mono">@tri.Path</span>
+                    <span class="scan-profit mono">
+                        <span>+@tri.ProfitPercent.ToString("F4")% neto</span>
+                        <span class="muted"> (bruto +@tri.GrossProfitPercent.ToString("F4")%, costos @tri.TotalCostUsdt.ToString("F6") USDT)</span>
+                        @if (tri.IsGreen)
+                        {
+                            <span class="scan-cash"> 💰 EJECUTABLE</span>
+                        }
+                    </span>
+                </div>
+            }
+        }
+    </div>
+</section>
 
 <div class="panels-row">
     <section class="panel">
@@ -96,8 +172,10 @@
                 <thead>
                     <tr>
                         <th>Ruta</th>
-                        <th>Profit %</th>
-                        <th>Profit USDT</th>
+                        <th>Bruto %</th>
+                        <th>Costos USDT</th>
+                        <th>Neto %</th>
+                        <th>Neto USDT</th>
                         <th>Hora</th>
                     </tr>
                 </thead>
@@ -106,8 +184,10 @@
                     {
                         <tr>
                             <td class="mono">@op.Path</td>
-                            <td class="mono profit-positive">+@op.ProfitPercent.ToString("F4")%</td>
-                            <td class="mono">@op.ProfitUsdt.ToString("F6")</td>
+                            <td class="mono muted">+@op.GrossProfitPercent.ToString("F4")%</td>
+                            <td class="mono muted">@op.TotalCostUsdt.ToString("F6")</td>
+                            <td class="mono profit-positive">+@op.NetProfitPercent.ToString("F4")%</td>
+                            <td class="mono">+@op.NetProfitUsdt.ToString("F6")</td>
                             <td class="mono muted">@op.DetectedAtUtc.ToLocalTime().ToString("HH:mm:ss")</td>
                         </tr>
                     }
@@ -132,6 +212,7 @@
 
 @code {
     private bool _confirmingSwitch = false;
+    private long _lastSoundSignal = 0;
 
     protected override void OnInitialized()
     {
@@ -141,31 +222,47 @@
 
     private async void HandleUpdate()
     {
+        if (Engine.ProfitableDetectionSignal > _lastSoundSignal)
+        {
+            _lastSoundSignal = Engine.ProfitableDetectionSignal;
+            try { await JS.InvokeVoidAsync("scannerSounds.playCash"); } catch { /* audio bloqueado */ }
+        }
+
         await InvokeAsync(StateHasChanged);
     }
 
     private async Task Start()
     {
+        try { await JS.InvokeVoidAsync("scannerSounds.init"); } catch { /* ignore */ }
         await Engine.StartAsync();
     }
 
-    private async Task Stop()
-    {
-        await Engine.StopAsync();
-    }
+    private async Task Stop() => await Engine.StopAsync();
+
+    private void Pause() => Engine.Pause();
+
+    private void Resume() => Engine.Resume();
 
     private void ConfirmSwitch()
     {
         AppConfig.TestMode = !AppConfig.TestMode;
-        try { AppConfig.SaveNonSecretSettings(); } catch { /* si falla, el valor en memoria sigue vigente para esta sesión */ }
+        try { Settings.SaveNonSecretSettings(AppConfig); } catch { /* valor en memoria sigue vigente */ }
         _confirmingSwitch = false;
     }
+
+    private static string ScanClass(TriangleScanResult tri) => tri.Status switch
+    {
+        TriangleScanStatus.ThresholdMet => "green",
+        TriangleScanStatus.Profitable => "yellow",
+        _ => "dim"
+    };
 
     private string StateLabel() => Engine.State switch
     {
         EngineState.Detenido => "Detenido",
         EngineState.Iniciando => "Iniciando…",
         EngineState.Corriendo => "Corriendo",
+        EngineState.Pausado => "Pausado",
         EngineState.Deteniendo => "Deteniendo…",
         EngineState.Error => "Error",
         _ => Engine.State.ToString()

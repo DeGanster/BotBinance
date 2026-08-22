@@ -1,6 +1,8 @@
 @page "/configuracion"
 @inject BotEngine Engine
 @inject Config AppConfig
+@inject SettingsStore Settings
+@inject CredentialsStore Credentials
 
 <h1>Configuración</h1>
 
@@ -12,25 +14,55 @@
 }
 
 <div class="panel">
-    <h2>Credenciales</h2>
-    <p class="muted">
-        Por seguridad, las credenciales nunca se guardan en archivos del proyecto. Se leen de variables
-        de entorno al arrancar la aplicación.
-    </p>
+    <h2>Exchange y credenciales</h2>
+    <p class="muted">Hoy solo Binance está implementado. Puedes activar el testnet oficial para pruebas con órdenes reales pero sin dinero real.</p>
     <ul class="cred-list">
         <li>
-            <span>BINANCE_API_KEY</span>
+            <span>Exchange activo</span>
+            <span class="badge badge-ok">@AppConfig.Exchange</span>
+        </li>
+        <li>
+            <span>Binance API Key</span>
             <span class="badge @(AppConfig.HasBinanceCredentials ? "badge-ok" : "badge-missing")">
                 @(AppConfig.HasBinanceCredentials ? "Configurada" : "Falta")
             </span>
         </li>
         <li>
-            <span>TELEGRAM_BOT_TOKEN</span>
-            <span class="badge @(AppConfig.HasTelegramCredentials ? "badge-ok" : "badge-missing")">
-                @(AppConfig.HasTelegramCredentials ? "Configurada" : "No configurada")
+            <span>Telegram Bot Token</span>
+            <span class="badge @(string.IsNullOrWhiteSpace(AppConfig.TelegramBotToken) ? "badge-missing" : "badge-ok")">
+                @(string.IsNullOrWhiteSpace(AppConfig.TelegramBotToken) ? "No configurado" : "Configurado")
             </span>
         </li>
     </ul>
+
+    <EditForm Model="@_credForm" OnValidSubmit="SaveCredentials" FormName="credentials-form">
+        <div class="form-grid cred-form">
+            <label>
+                Binance API Key
+                <InputText @bind-Value="_apiKeyInput" type="password" placeholder="@CredPlaceholder(AppConfig.HasBinanceCredentials)" disabled="@Engine.IsRunning" autocomplete="off" />
+            </label>
+            <label>
+                Binance API Secret
+                <InputText @bind-Value="_apiSecretInput" type="password" placeholder="@CredPlaceholder(AppConfig.HasBinanceCredentials)" disabled="@Engine.IsRunning" autocomplete="off" />
+            </label>
+            <label class="full-width">
+                Telegram Bot Token
+                <InputText @bind-Value="_telegramTokenInput" type="password" placeholder="@CredPlaceholder(!string.IsNullOrWhiteSpace(AppConfig.TelegramBotToken))" disabled="@Engine.IsRunning" autocomplete="off" />
+                <span class="hint">El Chat ID de Telegram se configura abajo, en parámetros de trading.</span>
+            </label>
+        </div>
+
+        <button class="btn btn-primary" type="submit" disabled="@Engine.IsRunning">Guardar credenciales</button>
+        @if (_credsSaved)
+        {
+            <span class="saved-msg">Credenciales guardadas ✓</span>
+        }
+    </EditForm>
+
+    <p class="hint">
+        Se guardan en <code>data/credentials.json</code> (local, no se sube al repositorio).
+        También puedes usar variables de entorno o User Secrets; esas tienen prioridad al arrancar.
+    </p>
 </div>
 
 <div class="panel">
@@ -43,21 +75,68 @@
                 <InputNumber @bind-Value="AppConfig.InitialCapital" disabled="@Engine.IsRunning" />
             </label>
             <label>
-                Profit mínimo (%)
+                Capital máximo por operación (USDT)
+                <InputNumber @bind-Value="AppConfig.MaxCapitalUsdt" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Profit mínimo configurado (%)
                 <InputNumber @bind-Value="AppConfig.MinProfitPercent" disabled="@Engine.IsRunning" />
+                <span class="hint">Mínimo neto efectivo: @AppConfig.GetEffectiveMinProfitPercent().ToString("F4")% (= configurado + margen). Los costos de comisión/spread/slippage ya están descontados en el neto.</span>
+            </label>
+            <label>
+                Slippage por leg (%)
+                <InputNumber @bind-Value="AppConfig.SlippagePercent" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Latencia estimada por leg (%)
+                <InputNumber @bind-Value="AppConfig.LatencySlippagePercent" disabled="@Engine.IsRunning" />
+                <span class="hint">Penalización por cambio de precio entre las 3 órdenes.</span>
+            </label>
+            <label>
+                Margen de seguridad (%)
+                <InputNumber @bind-Value="AppConfig.SafetyMarginPercent" disabled="@Engine.IsRunning" />
             </label>
             <label>
                 Comisión por operación (ej. 0.001 = 0.1%)
                 <InputNumber @bind-Value="AppConfig.CommissionRate" disabled="@Engine.IsRunning" />
             </label>
             <label>
+                Profit máximo pares principales (%)
+                <InputNumber @bind-Value="AppConfig.MaxProfitLimitPercent" disabled="@Engine.IsRunning" />
+            </label>
+            <label>
+                Profit máximo en altcoins (%)
+                <InputNumber @bind-Value="AppConfig.MaxAltProfitLimitPercent" disabled="@Engine.IsRunning" />
+                <span class="hint">Por encima de esto se marca como sospechoso (datos inconsistentes).</span>
+            </label>
+            <label>
+                Desincronización máx. de precios (seg)
+                <InputNumber @bind-Value="AppConfig.MaxPriceSkewSeconds" disabled="@Engine.IsRunning" />
+            </label>
+            <label class="checkbox-label">
+                <InputCheckbox @bind-Value="AppConfig.RevalidateBeforeExecute" disabled="@Engine.IsRunning" />
+                Revalidar con precios frescos antes de ejecutar
+            </label>
+            <label>
                 Uso máximo del balance (0 a 1)
                 <InputNumber @bind-Value="AppConfig.MaxBalanceUsagePercent" disabled="@Engine.IsRunning" />
             </label>
             <label>
-                Límite superior de profit por oportunidad (%)
-                <InputNumber @bind-Value="AppConfig.MaxProfitLimitPercent" disabled="@Engine.IsRunning" />
-                <span class="hint">Oportunidades por encima de esto se ignoran (suelen ser errores de datos, no arbitrajes reales).</span>
+                Spread máximo por par (%)
+                <InputNumber @bind-Value="AppConfig.MaxSpreadPercent" disabled="@Engine.IsRunning" />
+                <span class="hint">Pares con spread mayor se descartan. En testnet suele necesitarse 2% o más.</span>
+            </label>
+            <label class="checkbox-label">
+                <InputCheckbox @bind-Value="AppConfig.RequireLiquidity" disabled="@Engine.IsRunning" />
+                Exigir liquidez mínima en el libro
+            </label>
+            <label class="checkbox-label">
+                <InputCheckbox @bind-Value="AppConfig.EnableAutoTriangles" disabled="@Engine.IsRunning" />
+                Generar triángulos automáticamente
+            </label>
+            <label class="checkbox-label">
+                <InputCheckbox @bind-Value="AppConfig.UseTestnet" disabled="@Engine.IsRunning" />
+                Usar Binance Spot Testnet
             </label>
             <label class="checkbox-label">
                 <InputCheckbox @bind-Value="AppConfig.EnableNotifications" disabled="@Engine.IsRunning" />
@@ -66,6 +145,11 @@
             <label>
                 Telegram Chat ID
                 <InputText @bind-Value="AppConfig.TelegramChatId" disabled="@Engine.IsRunning" />
+            </label>
+            <label class="full-width">
+                Pares manuales (USDT, separados por coma)
+                <InputText @bind-Value="_manualPairsText" disabled="@Engine.IsRunning" />
+                <span class="hint">Ej: BTCUSDT,ETHUSDT. Vacío = usar lista predefinida completa.</span>
             </label>
         </div>
 
@@ -79,10 +163,47 @@
 
 @code {
     private bool _saved = false;
+    private bool _credsSaved = false;
+    private string _manualPairsText = string.Empty;
+    private string _apiKeyInput = string.Empty;
+    private string _apiSecretInput = string.Empty;
+    private string _telegramTokenInput = string.Empty;
+    private readonly object _credForm = new();
+
+    protected override void OnInitialized()
+    {
+        _manualPairsText = string.Join(", ", AppConfig.ManualPairs);
+    }
+
+    private void SaveCredentials()
+    {
+        if (string.IsNullOrWhiteSpace(_apiKeyInput) &&
+            string.IsNullOrWhiteSpace(_apiSecretInput) &&
+            string.IsNullOrWhiteSpace(_telegramTokenInput))
+        {
+            return;
+        }
+
+        Credentials.Save(AppConfig, _apiKeyInput, _apiSecretInput, _telegramTokenInput);
+
+        _apiKeyInput = string.Empty;
+        _apiSecretInput = string.Empty;
+        _telegramTokenInput = string.Empty;
+        _credsSaved = true;
+    }
+
+    private static string CredPlaceholder(bool configured)
+        => configured ? "••••••••  (deja en blanco para mantener)" : "Pega aquí tu clave…";
 
     private void Save()
     {
-        AppConfig.SaveNonSecretSettings();
+        AppConfig.ManualPairs = _manualPairsText
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.ToUpperInvariant())
+            .Distinct()
+            .ToList();
+
+        Settings.SaveNonSecretSettings(AppConfig);
         _saved = true;
     }
 }

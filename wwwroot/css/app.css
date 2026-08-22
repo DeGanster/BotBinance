@@ -242,6 +242,80 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var
 .profit-positive { color: var(--green); }
 .profit-negative { color: var(--red); }
 
+/* ---------- Triangle scanner ---------- */
+.triangle-scanner-panel { margin-bottom: 20px; }
+
+.scanner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.scanner-header h2 { margin: 0; }
+
+.scanner-pulse {
+  font-size: 12px;
+  color: var(--accent);
+  animation: pulse-scan 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse-scan {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.triangle-scanner {
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.scanner-empty {
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.scanner-hint { font-size: 12px; margin: 0 0 10px; padding: 8px 10px; background: rgba(255,255,255,0.03); border-radius: 8px; }
+
+.scan-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+
+.scan-line.scan-green {
+  color: var(--green);
+  background: rgba(51, 214, 144, 0.08);
+  font-weight: 600;
+}
+
+.scan-line.scan-hit {
+  animation: hit-flash 0.6s ease-out;
+}
+
+@keyframes hit-flash {
+  0% { background: rgba(51, 214, 144, 0.35); transform: scale(1.01); }
+  100% { background: rgba(51, 214, 144, 0.08); transform: scale(1); }
+}
+
+.scan-line.scan-yellow { color: #d4a843; }
+.scan-line.scan-dim { color: var(--text-muted); }
+
+.scan-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-profit { flex-shrink: 0; text-align: right; }
+.scan-cash { filter: none; }
+
 /* ---------- Log console ---------- */
 .log-console {
   max-height: 340px;
@@ -269,6 +343,7 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var
 /* ---------- Config form ---------- */
 .cred-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .cred-list li { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 13px; }
+.cred-form { margin-top: 20px; }
 
 .form-grid {
   display: grid;
@@ -284,7 +359,8 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var
   color: var(--text-muted);
 }
 .form-grid input[type="number"],
-.form-grid input[type="text"] {
+.form-grid input[type="text"],
+.form-grid input[type="password"] {
   background: var(--bg-elevated);
   border: 1px solid var(--panel-border);
   border-radius: 8px;
@@ -295,6 +371,7 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var
 }
 .form-grid input:disabled { opacity: 0.45; }
 .checkbox-label { flex-direction: row !important; align-items: center; gap: 8px !important; }
+.full-width { grid-column: 1 / -1; }
 .hint { font-size: 11px; color: var(--text-muted); font-weight: 400; }
 .saved-msg { color: var(--green); font-size: 13px; margin-left: 12px; }
 
